@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a0f1e"/>
+      <stop offset="100%" style="stop-color:#0d1b3e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#4285F4"/>
+      <stop offset="33%" style="stop-color:#EA4335"/>
+      <stop offset="66%" style="stop-color:#FBBC05"/>
+      <stop offset="100%" style="stop-color:#34A853"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <!-- Grid lines -->
+  <line x1="0" y1="150" x2="800" y2="150" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+  <line x1="0" y1="300" x2="800" y2="300" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+  <line x1="200" y1="0" x2="200" y2="450" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+  <line x1="400" y1="0" x2="400" y2="450" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+  <line x1="600" y1="0" x2="600" y2="450" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+  <!-- Glow circle -->
+  <circle cx="400" cy="180" r="120" fill="#4285F4" fill-opacity="0.06"/>
+  <!-- Google G letters -->
+  <text x="400" y="220" font-family="Arial, sans-serif" font-size="120" font-weight="900" text-anchor="middle" fill="#4285F4" fill-opacity="0.15" filter="url(#glow)">G</text>
+  <!-- Accent bar -->
+  <rect x="60" y="340" width="680" height="4" rx="2" fill="url(#accent)" opacity="0.8"/>
+  <!-- Label -->
+  <text x="60" y="300" font-family="Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="6" fill="#4285F4" opacity="0.9">GOOGLE / COURSERA</text>
+  <text x="60" y="330" font-family="Arial, sans-serif" font-size="22" font-weight="800" fill="#ffffff" opacity="0.9">Data Analytics</text>
+  <!-- Badge icon -->
+  <circle cx="700" cy="120" r="40" fill="#4285F4" fill-opacity="0.1" stroke="#4285F4" stroke-opacity="0.3" stroke-width="1"/>
+  <text x="700" y="130" font-family="Arial, sans-serif" font-size="32" text-anchor="middle" fill="#4285F4" opacity="0.7">✓</text>
+</svg>

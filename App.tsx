@@ -7,11 +7,14 @@ import LoginModal from './components/LoginModal';
 import EditProjectModal from './components/EditProjectModal';
 import EditProfileModal from './components/EditProfileModal';
 import ProjectPreviewModal from './components/ProjectPreviewModal';
+import CertPreviewModal from './components/CertPreviewModal';
+import CertificationImage from './components/CertificationImage';
 import InboxModal from './components/InboxModal';
 import { PORTFOLIO_DATA } from './constants';
-import { ContactSubmission, Project, PortfolioData } from './types';
+import { ContactSubmission, Project, PortfolioData, Certification, SectionVisibility } from './types';
 
 const LOCAL_PORTFOLIO_KEY = 'pp_data_analyst_portfolio_v1';
+const LOCAL_PORTFOLIO_VERSION = 'v3'; // bump this to bust stale localStorage
 const LOCAL_MESSAGES_KEY = 'pp_contact_messages_v1';
 const LOCAL_BIN_KEY = 'pp_binned_messages_v1';
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -56,8 +59,39 @@ const createLocalId = () => {
 
 const readLocalPortfolioData = (): PortfolioData => {
   try {
+    // Bust stale cache when version changes
+    const savedVersion = localStorage.getItem('pp_portfolio_version');
+    if (savedVersion !== LOCAL_PORTFOLIO_VERSION) {
+      localStorage.removeItem(LOCAL_PORTFOLIO_KEY);
+      localStorage.setItem('pp_portfolio_version', LOCAL_PORTFOLIO_VERSION);
+      return PORTFOLIO_DATA;
+    }
     const saved = localStorage.getItem(LOCAL_PORTFOLIO_KEY);
-    return saved ? JSON.parse(saved) : PORTFOLIO_DATA;
+    if (!saved) return PORTFOLIO_DATA;
+    const parsed: PortfolioData = JSON.parse(saved);
+
+    // Deep-merge: saved data wins for scalar fields, but fall back to
+    // PORTFOLIO_DATA defaults for any array/object fields that are missing
+    // or empty so new default content (like certifications) always shows.
+    return {
+      ...PORTFOLIO_DATA,
+      ...parsed,
+      // For certifications: if saved array is empty or missing, use defaults
+      certifications: (parsed.certifications && parsed.certifications.length > 0)
+        ? parsed.certifications.map(cert => ({
+            ...cert,
+            // If a saved cert has no badgeUrl, patch it from the matching default
+            badgeUrl: cert.badgeUrl && cert.badgeUrl.trim() !== ''
+              ? cert.badgeUrl
+              : (PORTFOLIO_DATA.certifications?.find(d => d.id === cert.id)?.badgeUrl || cert.badgeUrl)
+          }))
+        : PORTFOLIO_DATA.certifications,
+      // Merge sectionVisibility so new keys always have defaults
+      sectionVisibility: {
+        ...PORTFOLIO_DATA.sectionVisibility,
+        ...(parsed.sectionVisibility || {}),
+      } as PortfolioData['sectionVisibility'],
+    };
   } catch {
     return PORTFOLIO_DATA;
   }
@@ -278,6 +312,7 @@ const App: React.FC = () => {
   const [inboxView, setInboxView] = useState<'inbox' | 'bin'>('inbox');
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [previewProject, setPreviewProject] = useState<Project | null>(null);
+  const [previewCert, setPreviewCert] = useState<Certification | null>(null);
   const [isAddingProject, setIsAddingProject] = useState<boolean | string>(false);
   const [data, setData] = useState<PortfolioData>(PORTFOLIO_DATA);
   const [inboxMessages, setInboxMessages] = useState<ContactSubmission[]>([]);
@@ -307,8 +342,25 @@ const App: React.FC = () => {
 
     apiRequest<PortfolioData>('/api/portfolio')
       .then((remoteData) => {
-        setData(remoteData);
-        localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(remoteData));
+        // Merge remote data the same way so new default fields are preserved
+        const merged: PortfolioData = {
+          ...PORTFOLIO_DATA,
+          ...remoteData,
+          certifications: (remoteData.certifications && remoteData.certifications.length > 0)
+            ? remoteData.certifications.map(cert => ({
+                ...cert,
+                badgeUrl: cert.badgeUrl && cert.badgeUrl.trim() !== ''
+                  ? cert.badgeUrl
+                  : (PORTFOLIO_DATA.certifications?.find(d => d.id === cert.id)?.badgeUrl || cert.badgeUrl)
+              }))
+            : PORTFOLIO_DATA.certifications,
+          sectionVisibility: {
+            ...PORTFOLIO_DATA.sectionVisibility,
+            ...(remoteData.sectionVisibility || {}),
+          } as PortfolioData['sectionVisibility'],
+        };
+        setData(merged);
+        localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(merged));
       })
       .catch((error) => {
         console.warn('Portfolio API unavailable, using local data:', error);
@@ -462,7 +514,11 @@ const App: React.FC = () => {
 
   const persistData = (newData: PortfolioData) => {
     setData(newData);
-    localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(newData));
+    try {
+      localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(newData));
+    } catch (error) {
+      console.warn('Local portfolio cache failed; continuing with remote save:', error);
+    }
 
     apiRequest<PortfolioData>('/api/portfolio', {
       method: 'PUT',
@@ -470,7 +526,11 @@ const App: React.FC = () => {
     })
       .then((remoteData) => {
         setData(remoteData);
-        localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(remoteData));
+        try {
+          localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(remoteData));
+        } catch (error) {
+          console.warn('Local portfolio cache failed after remote save:', error);
+        }
       })
       .catch((error) => {
         console.warn('Portfolio API save failed; changes remain local:', error);
@@ -565,6 +625,12 @@ const App: React.FC = () => {
     }
   };
 
+  const sectionVisible = (key: keyof SectionVisibility): boolean => {
+    const vis = data.sectionVisibility;
+    if (!vis) return true;
+    return vis[key] !== false;
+  };
+
   return (
     <div className="min-h-screen bg-[#030304] text-white selection:bg-blue-600 pb-32">
       <Navbar
@@ -581,6 +647,7 @@ const App: React.FC = () => {
         <Hero isAdmin={isAdmin} onEdit={() => setShowProfileEdit(true)} data={data} />
 
         {/* REFINED BENTO GRID ABOUT SECTION - 4/8 4/4/4 Pattern */}
+        {sectionVisible('about') && (
         <section id="about" className="py-24 scroll-mt-32">
           <div className="grid lg:grid-cols-12 lg:grid-rows-2 gap-6 max-w-7xl mx-auto">
 
@@ -628,8 +695,10 @@ const App: React.FC = () => {
 
           </div>
         </section>
+        )}
 
         {/* WORK SECTION */}
+        {sectionVisible('projects') && (
         <section id="projects" className="py-24 scroll-mt-32">
           <div className="mb-20 flex flex-col lg:flex-row lg:items-end justify-between gap-12">
             <div className="max-w-2xl">
@@ -682,8 +751,10 @@ const App: React.FC = () => {
             });
           })()}
         </section>
+        )}
 
         {/* TIMELINE SECTION */}
+        {sectionVisible('experience') && (
         <section id="experience" className="py-24 scroll-mt-32">
           <div className="max-w-5xl mx-auto">
             <div className="mb-20 text-center">
@@ -715,8 +786,10 @@ const App: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
 
         {/* SKILLS SECTION */}
+        {sectionVisible('skills') && (
         <section id="skills" className="py-24 scroll-mt-32">
           <div className="mb-16 flex items-center gap-12">
             <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tighter text-white">Expertise.</h2>
@@ -737,8 +810,74 @@ const App: React.FC = () => {
             ))}
           </div>
         </section>
+        )}
+
+        {/* CERTIFICATIONS SECTION */}
+        {sectionVisible('certifications') && (data.certifications || []).length > 0 && (
+        <section id="certifications" className="py-24 scroll-mt-32">
+          <div className="mb-16 flex items-center gap-12">
+            <div>
+              <p className="label-luxury text-blue-500 mb-4 tracking-[1em] text-[10px]">Credentials</p>
+              <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tighter text-white">Certifications<span className="text-blue-500">.</span></h2>
+            </div>
+            <div className="h-[1px] flex-1 bg-gradient-to-r from-white/10 to-transparent"></div>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            {(data.certifications || []).map((cert) => {
+              const hasLink = cert.credentialUrl && cert.credentialUrl !== '#';
+              return (
+                <div key={cert.id} className="group glass rounded-[2.5rem] bento-card border-white/10 hover:border-blue-500/30 transition-all duration-500 flex flex-col overflow-hidden cursor-pointer" onClick={() => setPreviewCert(cert)}>
+                  {/* Banner image */}
+                  <div className="relative w-full overflow-hidden bg-white/5" style={{ paddingBottom: '56.25%' }}>
+                    <CertificationImage cert={cert} mediaClassName="transition-transform duration-700 group-hover:scale-105" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent"></div>
+                    {/* Hover arrow */}
+                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-500 bg-blue-600/10 backdrop-blur-[2px]">
+                      <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center text-black shadow-2xl transform scale-75 group-hover:scale-100 transition-transform duration-500">
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                      </div>
+                    </div>
+                    {/* Issuer pill */}
+                    <div className="absolute top-4 left-4">
+                      <span className="text-[8px] font-black uppercase tracking-widest px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-full text-blue-400 border border-white/10">
+                        {cert.issuer}
+                      </span>
+                    </div>
+                    {/* Year badge */}
+                    <div className="absolute bottom-4 right-4">
+                      <span className="text-[9px] font-mono text-white/50">{cert.date}</span>
+                    </div>
+                  </div>
+
+                  {/* Content */}
+                  <div className="p-7 flex flex-col gap-4 flex-1">
+                    <h3 className="text-white font-heading font-bold text-base leading-snug group-hover:text-blue-400 transition-colors">
+                      {cert.title}
+                    </h3>
+                    {hasLink && (
+                      <a
+                        href={cert.credentialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-auto text-[9px] font-black uppercase tracking-[0.4em] flex items-center gap-3 text-gray-500 hover:text-white transition-all group/btn"
+                      >
+                        <span>View Credential</span>
+                        <div className="h-[1px] w-6 bg-white/10 group-hover/btn:w-10 group-hover/btn:bg-blue-500 transition-all duration-500"></div>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        )}
 
         {/* CONTACT SECTION */}
+        {sectionVisible('contact') && (
         <section id="contact" className="py-24 scroll-mt-32">
           <div className="max-w-4xl mx-auto">
             <div className="glass rounded-[3.5rem] p-12 md:p-20 overflow-hidden relative border-white/10 shadow-[0_50px_100px_-20px_rgba(0,0,0,0.8)]">
@@ -781,6 +920,7 @@ const App: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
       </main>
 
       <footer className="py-24 border-t border-white/[0.02] px-10">
@@ -820,6 +960,7 @@ const App: React.FC = () => {
       {isAddingProject && <EditProjectModal project={typeof isAddingProject === 'string' ? { tags: [isAddingProject] } : {}} isNew onClose={() => setIsAddingProject(false)} onSave={handleSaveProject} />}
       {showProfileEdit && <EditProfileModal data={data} onClose={() => setShowProfileEdit(false)} onSave={persistData} onEditProject={setEditingProject} onAddNewProject={() => setIsAddingProject(true)} />}
       {previewProject && <ProjectPreviewModal project={previewProject} onClose={() => setPreviewProject(null)} />}
+      {previewCert && <CertPreviewModal cert={previewCert} onClose={() => setPreviewCert(null)} />}
     </div>
   );
 };

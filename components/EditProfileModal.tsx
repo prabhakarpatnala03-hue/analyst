@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
-import { PortfolioData, Experience, Skill, Project, AdminPanel, ContactCategory } from '../types';
+import { PortfolioData, Experience, Skill, Project, AdminPanel, ContactCategory, Certification, SectionVisibility } from '../types';
+import CertificationImage from './CertificationImage';
 
 interface EditProfileModalProps {
   data: PortfolioData;
@@ -33,6 +34,8 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
     { id: 'bio', label: 'Profile' },
     { id: 'exp', label: 'Timeline' },
     { id: 'skills', label: 'Skills' },
+    { id: 'certs', label: 'Certifications' },
+    { id: 'visibility', label: 'Visibility' },
     { id: 'panels', label: 'Panels' },
     { id: 'archive', label: 'Cases' },
     { id: 'contact', label: 'Contact' }
@@ -53,6 +56,38 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
       if (idMatch && idMatch[1]) fileId = idMatch[1];
     }
     return fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000` : url;
+  };
+
+  const handleCertificationImageUpload = (index: number, file?: File) => {
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      window.alert('Please choose an image file.');
+      return;
+    }
+
+    if (file.size > 1.5 * 1024 * 1024) {
+      window.alert('Please choose an image smaller than 1.5 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+
+      setFormData((current) => {
+        const certifications = [...(current.certifications || [])];
+        if (!certifications[index]) return current;
+
+        certifications[index] = {
+          ...certifications[index],
+          badgeUrl: reader.result as string,
+        };
+
+        return { ...current, certifications };
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSuggestion = async (type: 'bio' | 'experience' | 'skills', index?: number) => {
@@ -290,6 +325,182 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
               ))}
             </div>
           )}
+
+          {activeTab === 'certs' && (() => {
+            const certs: Certification[] = formData.certifications || [];
+            const updateCerts = (updated: Certification[]) => setFormData({ ...formData, certifications: updated });
+            return (
+              <div className="space-y-8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newCert: Certification = {
+                      id: `cert-${Date.now()}`,
+                      title: 'New Certification',
+                      issuer: 'Issuing Organization',
+                      date: new Date().getFullYear().toString(),
+                      credentialUrl: '#',
+                      badgeUrl: ''
+                    };
+                    updateCerts([...certs, newCert]);
+                  }}
+                  className="w-full py-4 border-2 border-dashed border-blue-500/20 text-blue-400 rounded-2xl hover:bg-blue-500/10 transition-all font-bold text-sm tracking-widest uppercase"
+                >
+                  + Add Certification
+                </button>
+                {certs.map((cert, idx) => (
+                  <div key={cert.id} className="p-6 bg-white/5 border border-white/10 rounded-[2rem] space-y-4 relative group">
+                    <button
+                      type="button"
+                      onClick={() => updateCerts(certs.filter((_, i) => i !== idx))}
+                      className="absolute top-6 right-6 p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full transition-all"
+                      title="Remove"
+                    >
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                    <div className="grid md:grid-cols-2 gap-6 pr-14">
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Certification Title</label>
+                        <input
+                          type="text"
+                          value={cert.title}
+                          onChange={(e) => { const n = [...certs]; n[idx] = { ...n[idx], title: e.target.value }; updateCerts(n); }}
+                          className="w-full bg-transparent border-b border-white/10 py-2 text-white font-bold"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Issuing Organization</label>
+                        <input
+                          type="text"
+                          value={cert.issuer}
+                          onChange={(e) => { const n = [...certs]; n[idx] = { ...n[idx], issuer: e.target.value }; updateCerts(n); }}
+                          className="w-full bg-transparent border-b border-white/10 py-2 text-gray-300"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-6">
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Date / Year</label>
+                        <input
+                          type="text"
+                          value={cert.date}
+                          onChange={(e) => { const n = [...certs]; n[idx] = { ...n[idx], date: e.target.value }; updateCerts(n); }}
+                          className="w-full bg-transparent border-b border-white/10 py-2 text-blue-400 font-mono text-xs"
+                          placeholder="2024"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Credential URL</label>
+                        <input
+                          type="text"
+                          value={cert.credentialUrl || ''}
+                          onChange={(e) => { const n = [...certs]; n[idx] = { ...n[idx], credentialUrl: e.target.value }; updateCerts(n); }}
+                          className="w-full bg-transparent border-b border-white/10 py-2 text-gray-400 font-mono text-xs"
+                          placeholder="https://..."
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-5 md:grid-cols-3">
+                      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+                        <CertificationImage cert={cert} mediaClassName="p-2" />
+                      </div>
+                      <div className="space-y-3 md:col-span-2">
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Certificate Image URL</label>
+                          <input
+                            type="text"
+                            value={(cert.badgeUrl || '').startsWith('data:image') ? '' : cert.badgeUrl || ''}
+                            onChange={(e) => { const n = [...certs]; n[idx] = { ...n[idx], badgeUrl: convertDriveLink(e.target.value) }; updateCerts(n); }}
+                            className="w-full bg-transparent border-b border-white/10 py-2 text-gray-400 font-mono text-xs"
+                            placeholder={(cert.badgeUrl || '').startsWith('data:image') ? 'Uploaded image saved' : 'https://...'}
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          <label
+                            htmlFor={`cert-image-${cert.id}`}
+                            className="cursor-pointer rounded-xl border border-blue-500/20 bg-blue-500/10 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-blue-300 hover:bg-blue-500/20 transition-all"
+                          >
+                            Upload Image
+                          </label>
+                          <input
+                            id={`cert-image-${cert.id}`}
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => handleCertificationImageUpload(idx, e.target.files?.[0])}
+                          />
+                          {cert.badgeUrl && (
+                            <button
+                              type="button"
+                              onClick={() => { const n = [...certs]; n[idx] = { ...n[idx], badgeUrl: '' }; updateCerts(n); }}
+                              className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:bg-white/10 hover:text-white transition-all"
+                            >
+                              Clear Image
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {certs.length === 0 && (
+                  <div className="text-center py-16 text-gray-600 text-sm">No certifications yet. Add one above.</div>
+                )}
+              </div>
+            );
+          })()}
+
+          {activeTab === 'visibility' && (() => {
+            const defaultVisibility: SectionVisibility = {
+              about: true, projects: true, experience: true,
+              skills: true, certifications: true, contact: true
+            };
+            const vis: SectionVisibility = { ...defaultVisibility, ...(formData.sectionVisibility || {}) };
+            const sections: { key: keyof SectionVisibility; label: string; description: string }[] = [
+              { key: 'about', label: 'About', description: 'Profile image, bio summary, and stats bento grid' },
+              { key: 'projects', label: 'Case Studies', description: 'Project cards grouped by category' },
+              { key: 'experience', label: 'Experience', description: 'Professional timeline entries' },
+              { key: 'skills', label: 'Expertise', description: 'Skill category blocks' },
+              { key: 'certifications', label: 'Certifications', description: 'Credential cards with issuer and date' },
+              { key: 'contact', label: 'Contact', description: 'Contact form and social links' },
+            ];
+            const toggle = (key: keyof SectionVisibility) => {
+              setFormData({ ...formData, sectionVisibility: { ...vis, [key]: !vis[key] } });
+            };
+            return (
+              <div className="space-y-6">
+                <div className="p-5 bg-blue-500/10 border border-blue-500/20 rounded-2xl">
+                  <h3 className="text-blue-400 font-bold text-xs uppercase tracking-widest mb-2">Section Visibility</h3>
+                  <p className="text-gray-400 text-xs leading-relaxed">
+                    Toggle sections on or off. Disabled sections are hidden from visitors but your data is preserved.
+                  </p>
+                </div>
+                <div className="space-y-3">
+                  {sections.map(({ key, label, description }) => (
+                    <div
+                      key={key}
+                      className={`flex items-center justify-between p-5 rounded-2xl border transition-all ${vis[key] ? 'bg-white/5 border-white/10' : 'bg-white/[0.02] border-white/5 opacity-60'}`}
+                    >
+                      <div>
+                        <p className={`font-bold text-sm ${vis[key] ? 'text-white' : 'text-gray-500'}`}>{label}</p>
+                        <p className="text-gray-600 text-[10px] uppercase tracking-widest mt-0.5">{description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggle(key)}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${vis[key] ? 'bg-emerald-500' : 'bg-white/10'}`}
+                        aria-label={`Toggle ${label} section`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${vis[key] ? 'translate-x-6' : 'translate-x-1'}`}
+                        />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {activeTab === 'panels' && (
             <div className="space-y-8">

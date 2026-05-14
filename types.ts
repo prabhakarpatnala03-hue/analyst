@@ -66,6 +66,24 @@ export interface AdminPanel {
   description?: string;
 }
 
+export interface Certification {
+  id: string;
+  title: string;
+  issuer: string;
+  date: string;
+  credentialUrl?: string;
+  badgeUrl?: string;
+}
+
+export interface SectionVisibility {
+  about: boolean;
+  projects: boolean;
+  experience: boolean;
+  skills: boolean;
+  certifications: boolean;
+  contact: boolean;
+}
+
 export interface PortfolioData {
   name: string;
   title: string;
@@ -86,6 +104,8 @@ export interface PortfolioData {
   projects: Project[];
   projectCategories?: ProjectCategory[];
   contactCategories?: ContactCategory[];
+  certifications?: Certification[];
+  sectionVisibility?: SectionVisibility;
   email: string;
   phone: string;
   socials: SocialLinks;
