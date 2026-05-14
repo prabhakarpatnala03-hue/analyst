@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { PortfolioData, Experience, Skill, Project } from '../types';
+import { PortfolioData, Experience, Skill, Project, AdminPanel, ContactCategory } from '../types';
 
 interface EditProfileModalProps {
   data: PortfolioData;
@@ -11,10 +11,37 @@ interface EditProfileModalProps {
 }
 
 const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSave, onEditProject, onAddNewProject }) => {
-  const [formData, setFormData] = useState<PortfolioData>({ ...data });
-  const [activeTab, setActiveTab] = useState<'bio' | 'skills' | 'exp' | 'contact' | 'archive'>('bio');
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  const initialContactCategories = data.contactCategories !== undefined
+    ? data.contactCategories
+    : [
+        { id: 'github', label: 'GitHub', value: data.socials.github },
+        { id: 'linkedin', label: 'LinkedIn', value: data.socials.linkedin },
+        { id: 'behance', label: 'Behance', value: data.socials.behance },
+        { id: 'dribbble', label: 'Dribbble', value: data.socials.dribbble }
+      ].filter((item) => item.value && item.value !== '#');
+
+  const [formData, setFormData] = useState<PortfolioData>({ ...data, contactCategories: initialContactCategories });
+  const [activeTab, setActiveTab] = useState<string>('bio');
+  const [isSuggestionLoading, setIsSuggestionLoading] = useState(false);
   const [suggestion, setSuggestion] = useState<string | null>(null);
+  const baseCategories = [
+    { key: 'dashboard', defaultName: 'Dashboard Projects', filterTag: 'Dashboard' },
+    { key: 'analytics', defaultName: 'Analytics Projects', filterTag: 'Analytics' },
+    { key: 'automation', defaultName: 'Automation Projects', filterTag: 'Automation' }
+  ] as const;
+  const systemTabs = [
+    { id: 'bio', label: 'Profile' },
+    { id: 'exp', label: 'Timeline' },
+    { id: 'skills', label: 'Skills' },
+    { id: 'panels', label: 'Panels' },
+    { id: 'archive', label: 'Cases' },
+    { id: 'contact', label: 'Contact' }
+  ] as const;
+  const customAdminPanels = formData.adminPanels || [];
+  const commandCenterTabs = [
+    ...systemTabs,
+    ...customAdminPanels.map((panel) => ({ id: panel.id, label: panel.label || 'New Tab' }))
+  ];
 
   const convertDriveLink = (url: string): string => {
     if (!url || !url.includes('drive.google.com')) return url;
@@ -28,12 +55,12 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
     return fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000` : url;
   };
 
-  const handleAiSuggestion = async (type: 'bio' | 'experience' | 'skills', index?: number) => {
-    setSuggestion("AI suggestions are currently disabled.");
+  const handleSuggestion = async (type: 'bio' | 'experience' | 'skills', index?: number) => {
+    setSuggestion("Suggestions are currently disabled.");
   };
 
   const handleAddExperience = () => {
-    const newExp: Experience = { company: 'New Company', role: 'Developer', period: '2024 - Present', description: ['New achievement'] };
+    const newExp: Experience = { company: 'New Company', role: 'Data Analyst', period: '2024 - Present', description: ['New analytics achievement'] };
     setFormData({ ...formData, experience: [newExp, ...formData.experience] });
   };
 
@@ -48,35 +75,22 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
     setFormData({ ...formData, skills: [...formData.skills, newSkill] });
   };
 
-  const handleUpdateSocial = (platform: keyof typeof formData.socials, value: string) => {
+  const handleAddContactCategory = () => {
+    const newCategory: ContactCategory = {
+      id: `contact-${Date.now()}`,
+      label: 'New Category',
+      value: ''
+    };
+
     setFormData({
       ...formData,
-      socials: {
-        ...formData.socials,
-        [platform]: value
-      }
+      contactCategories: [...(formData.contactCategories || []), newCategory]
     });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const dataToSave = { ...formData };
-    
-    // Ensure base categories always exist perfectly at the top of the array
-    const baseCats = [
-      { name: "Ui/UX projects", filterTag: "UI, UX" },
-      { name: "Graphic design projects", filterTag: "!UI, !UX, !VIDEO" }
-    ];
-    
-    // Filter out the base categories from current array if they accidentally exist in duplicates, 
-    // and append the custom ones
-    const customCats = (dataToSave.projectCategories || []).filter(
-      c => c.name !== "Ui/UX projects" && c.name !== "Graphic design projects"
-    );
-    
-    dataToSave.projectCategories = [...baseCats, ...customCats];
-    
-    onSave(dataToSave);
+    onSave({ ...formData });
     onClose();
   };
 
@@ -92,8 +106,8 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
               </svg>
             </div>
             <div>
-              <h2 className="text-2xl font-heading font-bold">Command Center</h2>
-              <p className="text-xs text-emerald-400 font-bold tracking-widest uppercase opacity-60">Global Portfolio Logic</p>
+              <h2 className="text-2xl font-heading font-bold">{formData.adminPanelTitle?.trim() || 'Command Center'}</h2>
+              <p className="text-xs text-emerald-400 font-bold tracking-widest uppercase opacity-60">{formData.adminPanelSubtitle?.trim() || 'Portfolio Data Controls'}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-3 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-all">
@@ -104,19 +118,23 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
         </div>
 
         {/* Navigation */}
-        <div className="flex bg-white/5 border-b border-white/10 px-4">
-          <button onClick={() => { setActiveTab('bio'); setSuggestion(null); }} className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all ${activeTab === 'bio' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}>Identity</button>
-          <button onClick={() => { setActiveTab('exp'); setSuggestion(null); }} className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all ${activeTab === 'exp' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}>Timeline</button>
-          <button onClick={() => { setActiveTab('skills'); setSuggestion(null); }} className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all ${activeTab === 'skills' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}>Skills</button>
-          <button onClick={() => { setActiveTab('archive'); setSuggestion(null); }} className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all ${activeTab === 'archive' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}>Archive</button>
-          <button onClick={() => { setActiveTab('contact'); setSuggestion(null); }} className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all ${activeTab === 'contact' ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}>Contact</button>
+        <div className="flex bg-white/5 border-b border-white/10 px-4 overflow-x-auto custom-scrollbar">
+          {commandCenterTabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => { setActiveTab(tab.id); setSuggestion(null); }}
+              className={`px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all whitespace-nowrap ${activeTab === tab.id ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-gray-500 hover:text-white'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {/* Suggestion Overlay */}
         {suggestion && (
           <div className="absolute top-36 left-8 right-8 z-30 p-6 bg-blue-600/20 backdrop-blur-xl border border-blue-500/30 rounded-2xl shadow-2xl">
             <div className="flex justify-between items-start mb-4">
-              <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">AI Proposal Intelligence</span>
+              <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Draft Suggestion</span>
               <button onClick={() => setSuggestion(null)} className="text-gray-400 hover:text-white">
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
@@ -158,12 +176,12 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                   <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Biography</label>
                   <button
                     type="button"
-                    onClick={() => handleAiSuggestion('bio')}
-                    disabled={isAiLoading}
+                    onClick={() => handleSuggestion('bio')}
+                    disabled={isSuggestionLoading}
                     className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-emerald-400 hover:text-white transition-all group disabled:opacity-50"
                   >
-                    {isAiLoading ? 'Analyzing...' : 'AI Enhance Bio'}
-                    <svg className={`h-3.5 w-3.5 ${isAiLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    {isSuggestionLoading ? 'Analyzing...' : 'Draft Bio'}
+                    <svg className={`h-3.5 w-3.5 ${isSuggestionLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a2 2 0 00-1.96 1.414l-.477 2.387a2 2 0 001.414 1.96l2.387.477a2 2 0 001.96-1.414l.477-2.387a2 2 0 00-1.414-1.96l-2.387-.477z" />
                     </svg>
                   </button>
@@ -184,7 +202,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
 
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Elite Years Number</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Analytics Years Number</label>
                   <input
                     type="text"
                     value={formData.yearsExperience}
@@ -197,7 +215,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Elite Years Label</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Analytics Years Label</label>
                   <input
                     type="text"
                     value={formData.yearsExperienceLabel || ''}
@@ -239,8 +257,8 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                   <div className="absolute top-6 right-6 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handleAiSuggestion('experience', idx)}
-                      disabled={isAiLoading}
+                      onClick={() => handleSuggestion('experience', idx)}
+                      disabled={isSuggestionLoading}
                       className="p-2 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-full transition-all disabled:opacity-50"
                       title="Suggest Achievements"
                     >
@@ -273,14 +291,176 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
             </div>
           )}
 
+          {activeTab === 'panels' && (
+            <div className="space-y-8">
+              <div className="p-6 bg-white/5 border border-white/10 rounded-[2rem] space-y-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-emerald-400 font-bold text-xs uppercase tracking-widest mb-2">Command Center Tabs</h3>
+                    <p className="text-gray-400 text-xs leading-relaxed">
+                      Add more tabs next to Profile, Timeline, Skills, Cases, and Contact. Custom tabs can be renamed, reordered, opened, and removed.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newPanel: AdminPanel = {
+                        id: `custom-${Date.now()}`,
+                        label: 'New Tab',
+                        description: 'Add notes or controls for this custom Command Center tab.'
+                      };
+                      const newPanels = [...customAdminPanels, newPanel];
+                      setFormData({ ...formData, adminPanels: newPanels });
+                      setActiveTab(newPanel.id);
+                    }}
+                    className="px-4 py-2 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-xl transition-all text-[10px] font-bold uppercase tracking-widest"
+                  >
+                    + Add Tab
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {systemTabs.map((tab) => (
+                    <div key={tab.id} className="p-4 bg-white/[0.02] border border-white/5 rounded-2xl flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-white font-bold text-sm">{tab.label}</p>
+                        <p className="text-gray-500 text-[10px] uppercase tracking-widest">System Tab</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab(tab.id)}
+                        className="px-4 py-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-xl transition-all text-[10px] font-bold uppercase tracking-widest"
+                      >
+                        Open
+                      </button>
+                    </div>
+                  ))}
+
+                  {customAdminPanels.map((panel, index) => {
+                    const canMoveUp = index > 0;
+                    const canMoveDown = index < customAdminPanels.length - 1;
+
+                    return (
+                      <div key={panel.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl space-y-4">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex-1 space-y-2">
+                            <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Tab Name</label>
+                            <input
+                              type="text"
+                              value={panel.label}
+                              onChange={(e) => {
+                                const newPanels = [...customAdminPanels];
+                                newPanels[index] = { ...newPanels[index], label: e.target.value };
+                                setFormData({ ...formData, adminPanels: newPanels });
+                              }}
+                              className="w-full bg-transparent border-b border-white/10 py-2 text-white font-bold"
+                              placeholder="New Tab"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 pt-5">
+                            {canMoveUp && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newPanels = [...customAdminPanels];
+                                  const temp = newPanels[index - 1];
+                                  newPanels[index - 1] = newPanels[index];
+                                  newPanels[index] = temp;
+                                  setFormData({ ...formData, adminPanels: newPanels });
+                                }}
+                                className="p-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-full transition-all"
+                                title="Move Up"
+                              >
+                                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+                              </button>
+                            )}
+                            {canMoveDown && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newPanels = [...customAdminPanels];
+                                  const temp = newPanels[index + 1];
+                                  newPanels[index + 1] = newPanels[index];
+                                  newPanels[index] = temp;
+                                  setFormData({ ...formData, adminPanels: newPanels });
+                                }}
+                                className="p-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-full transition-all"
+                                title="Move Down"
+                              >
+                                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const newPanels = customAdminPanels.filter((item) => item.id !== panel.id);
+                                setFormData({ ...formData, adminPanels: newPanels });
+                                if (activeTab === panel.id) {
+                                  setActiveTab('archive');
+                                }
+                              }}
+                              className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full transition-all"
+                              title="Delete Tab"
+                            >
+                              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab(panel.id)}
+                              className="px-4 py-2 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-xl transition-all text-[10px] font-bold uppercase tracking-widest"
+                            >
+                              Open
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'archive' && (
             <div className="space-y-8">
+
+              <div className="p-6 bg-white/5 border border-white/10 rounded-[2rem] space-y-6">
+                <div>
+                  <h3 className="text-emerald-400 font-bold text-xs uppercase tracking-widest mb-2">Command Center Labels</h3>
+                  <p className="text-gray-400 text-xs leading-relaxed">
+                    Change the title and subtitle shown at the top of this admin modal.
+                  </p>
+                </div>
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Panel Title</label>
+                    <input
+                      type="text"
+                      value={formData.adminPanelTitle || ''}
+                      onChange={(e) => setFormData({ ...formData, adminPanelTitle: e.target.value })}
+                      placeholder="Command Center"
+                      className="w-full bg-transparent border-b border-white/10 py-2 text-white font-bold"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Panel Subtitle</label>
+                    <input
+                      type="text"
+                      value={formData.adminPanelSubtitle || ''}
+                      onChange={(e) => setFormData({ ...formData, adminPanelSubtitle: e.target.value })}
+                      placeholder="Portfolio Data Controls"
+                      className="w-full bg-transparent border-b border-white/10 py-2 text-emerald-400 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="bg-blue-500/10 border border-blue-500/20 rounded-2xl p-6 mb-6">
                 <h3 className="text-blue-400 font-bold text-xs uppercase tracking-widest mb-2">Category Logic</h3>
                 <p className="text-gray-400 text-xs leading-relaxed">
-                  System base categories (Ui/UX & Graphic design) are permanently locked and appear first.
+                  System base categories for dashboards, analytics, and automation are available first.
                   Append custom categories below to display them sequentially after the base categories.
-                  Define custom project rules using tags (e.g., <code className="text-white bg-black/50 px-1 rounded">UI, UX</code> or <code className="text-white bg-black/50 px-1 rounded">!UI, !UX</code>).
+                  Define custom project rules using tags (e.g., <code className="text-white bg-black/50 px-1 rounded">SQL, Dashboard</code> or <code className="text-white bg-black/50 px-1 rounded">!Automation</code>).
                 </p>
               </div>
 
@@ -292,52 +472,119 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
               </button>
 
               <div className="space-y-4">
-                {/* System Locked Nodes */}
-                <div className="p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] space-y-4 relative group opacity-50 select-none">
-                  <div className="absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest text-blue-500/50 bg-blue-500/10 px-3 py-1 rounded-full">System Node</div>
-                  <div className="grid md:grid-cols-2 gap-6 pr-12">
-                    <div className="space-y-2">
-                      <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Category Name</label>
-                      <input type="text" value="Ui/UX projects" disabled className="w-full bg-transparent border-b border-white/5 py-2 text-white font-bold cursor-not-allowed" />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Filter Tags</label>
-                      <input type="text" value="UI, UX" disabled className="w-full bg-transparent border-b border-white/5 py-2 text-blue-400 font-mono text-xs cursor-not-allowed" />
-                    </div>
-                  </div>
-                </div>
+                {baseCategories.map((base) => {
+                  const existingCategory = (formData.projectCategories || []).find(
+                    c => c.filterTag === base.filterTag || c.name === base.defaultName
+                  );
+                  const categoryName = existingCategory?.name || base.defaultName;
+                  const categoryIndex = (formData.projectCategories || []).findIndex(
+                    c => c.filterTag === base.filterTag || c.name === base.defaultName
+                  );
+                  const categories = formData.projectCategories || [];
+                  const canMoveUp = categoryIndex > 0;
+                  const canMoveDown = categoryIndex !== -1 && categoryIndex < categories.length - 1;
 
-                <div className="p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] space-y-4 relative group opacity-50 select-none">
-                  <div className="absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest text-blue-500/50 bg-blue-500/10 px-3 py-1 rounded-full">System Node</div>
-                  <div className="grid md:grid-cols-2 gap-6 pr-12">
-                    <div className="space-y-2">
-                      <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Category Name</label>
-                      <input type="text" value="Graphic design projects" disabled className="w-full bg-transparent border-b border-white/5 py-2 text-white font-bold cursor-not-allowed" />
+                  return (
+                    <div key={base.key} className="p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] space-y-4 relative group">
+                      <div className="absolute top-6 right-6 flex items-center gap-2">
+                        {canMoveUp && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (categoryIndex <= 0) return;
+                              const newCats = [...categories];
+                              const temp = newCats[categoryIndex - 1];
+                              newCats[categoryIndex - 1] = newCats[categoryIndex];
+                              newCats[categoryIndex] = temp;
+                              setFormData({ ...formData, projectCategories: newCats });
+                            }}
+                            className="p-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-full transition-all"
+                            title="Move Up"
+                          >
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+                          </button>
+                        )}
+                        {canMoveDown && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (categoryIndex === -1 || categoryIndex >= categories.length - 1) return;
+                              const newCats = [...categories];
+                              const temp = newCats[categoryIndex + 1];
+                              newCats[categoryIndex + 1] = newCats[categoryIndex];
+                              newCats[categoryIndex] = temp;
+                              setFormData({ ...formData, projectCategories: newCats });
+                            }}
+                            className="p-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-full transition-all"
+                            title="Move Down"
+                          >
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (categoryIndex === -1) return;
+                            const newCats = categories.filter((_, index) => index !== categoryIndex);
+                            setFormData({ ...formData, projectCategories: newCats });
+                          }}
+                          className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full transition-all"
+                          title="Remove Category"
+                        >
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-blue-500/70 bg-blue-500/10 px-3 py-1 rounded-full">System Filter</div>
+                      </div>
+                      <div className="grid md:grid-cols-2 gap-6 pr-28">
+                        <div className="space-y-2">
+                          <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Category Name</label>
+                          <input
+                            type="text"
+                            value={categoryName}
+                            onChange={(e) => {
+                              const newName = e.target.value;
+                              const categories = [...(formData.projectCategories || [])];
+                              const existingIndex = categories.findIndex(
+                                c => c.filterTag === base.filterTag || c.name === base.defaultName
+                              );
+
+                              if (existingIndex >= 0) {
+                                categories[existingIndex] = { ...categories[existingIndex], name: newName, filterTag: base.filterTag };
+                              } else {
+                                categories.unshift({ name: newName, filterTag: base.filterTag });
+                              }
+
+                              setFormData({ ...formData, projectCategories: categories });
+                            }}
+                            className="w-full bg-transparent border-b border-white/10 py-2 text-white font-bold"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Filter Tags</label>
+                          <input type="text" value={base.filterTag} disabled className="w-full bg-transparent border-b border-white/5 py-2 text-blue-400 font-mono text-xs cursor-not-allowed opacity-70" />
+                        </div>
+                      </div>
                     </div>
-                    <div className="space-y-2">
-                      <label className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">Filter Tags</label>
-                      <input type="text" value="!UI, !UX, !VIDEO" disabled className="w-full bg-transparent border-b border-white/5 py-2 text-blue-400 font-mono text-xs cursor-not-allowed" />
-                    </div>
-                  </div>
-                </div>
+                  );
+                })}
 
                 {/* Custom Nodes */}
                 {(formData.projectCategories || []).map((cat, actualIdx) => {
-                  if (cat.name === "Ui/UX projects" || cat.name === "Graphic design projects") return null;
+                  if (baseCategories.some(base => cat.filterTag === base.filterTag)) return null;
 
-                  const canMoveUp = formData.projectCategories!.findIndex((c, i) => i < actualIdx && c.name !== "Ui/UX projects" && c.name !== "Graphic design projects") !== -1;
-                  const canMoveDown = formData.projectCategories!.findIndex((c, i) => i > actualIdx && c.name !== "Ui/UX projects" && c.name !== "Graphic design projects") !== -1;
+                  const canMoveUp = formData.projectCategories!.findIndex((c, i) => i < actualIdx && !baseCategories.some(base => c.filterTag === base.filterTag)) !== -1;
+                  const canMoveDown = formData.projectCategories!.findIndex((c, i) => i > actualIdx && !baseCategories.some(base => c.filterTag === base.filterTag)) !== -1;
 
                   const moveCategory = (direction: 'up' | 'down') => {
                     const newCats = [...(formData.projectCategories || [])];
                     let swapIdx = -1;
                     if (direction === 'up') {
                       for (let i = actualIdx - 1; i >= 0; i--) {
-                        if (newCats[i].name !== "Ui/UX projects" && newCats[i].name !== "Graphic design projects") { swapIdx = i; break; }
+                        if (!baseCategories.some(base => newCats[i].filterTag === base.filterTag)) { swapIdx = i; break; }
                       }
                     } else {
                       for (let i = actualIdx + 1; i < newCats.length; i++) {
-                        if (newCats[i].name !== "Ui/UX projects" && newCats[i].name !== "Graphic design projects") { swapIdx = i; break; }
+                        if (!baseCategories.some(base => newCats[i].filterTag === base.filterTag)) { swapIdx = i; break; }
                       }
                     }
                     if (swapIdx !== -1) {
@@ -384,7 +631,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                             const newCats = [...(formData.projectCategories || [])];
                             newCats[actualIdx] = { ...newCats[actualIdx], filterTag: e.target.value };
                             setFormData({ ...formData, projectCategories: newCats });
-                          }} className="w-full bg-transparent border-b border-white/10 py-2 text-blue-400 font-mono text-xs" placeholder="E.g., UI, UX or !UI" />
+                          }} className="w-full bg-transparent border-b border-white/10 py-2 text-blue-400 font-mono text-xs" placeholder="E.g., SQL, Dashboard or !Automation" />
                         </div>
                       </div>
                     </div>
@@ -411,7 +658,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleAiSuggestion('skills', idx)}
+                          onClick={() => handleSuggestion('skills', idx)}
                           className="text-emerald-500/40 hover:text-emerald-400 transition-all"
                           title="Suggest Skills"
                         >
@@ -446,29 +693,130 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ data, onClose, onSa
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Recovery Email For OTP</label>
+                <input
+                  type="email"
+                  value={formData.recoveryEmail || ''}
+                  onChange={(e) => setFormData({ ...formData, recoveryEmail: e.target.value })}
+                  placeholder="Email address that should receive forgot-password OTP"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-xs"
+                />
+                <p className="text-[11px] text-gray-500 leading-relaxed">
+                  Forgot-password codes will be sent to this address. If empty, the app will use the official email above.
+                </p>
+              </div>
+
               <div className="space-y-6">
-                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-[0.5em] border-b border-white/5 pb-4">Social Ecosystem</h3>
-                <div className="grid md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">GitHub</label>
-                    <input type="text" value={formData.socials.github} onChange={(e) => handleUpdateSocial('github', e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-[10px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">LinkedIn</label>
-                    <input type="text" value={formData.socials.linkedin} onChange={(e) => handleUpdateSocial('linkedin', e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-[10px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Behance</label>
-                    <input type="text" value={formData.socials.behance} onChange={(e) => handleUpdateSocial('behance', e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-[10px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Dribbble</label>
-                    <input type="text" value={formData.socials.dribbble} onChange={(e) => handleUpdateSocial('dribbble', e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-[10px]" />
-                  </div>
+                <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-4">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-[0.5em]">Social Ecosystem</h3>
+                  <button
+                    type="button"
+                    onClick={handleAddContactCategory}
+                    className="px-4 py-2 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-xl transition-all text-[10px] font-bold uppercase tracking-widest"
+                  >
+                    + Add Category
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  {(formData.contactCategories || []).map((category, index) => (
+                    <div key={category.id} className="p-5 bg-white/5 border border-white/10 rounded-[1.5rem] space-y-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex-1 grid md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Category Name</label>
+                            <input
+                              type="text"
+                              value={category.label}
+                              onChange={(e) => {
+                                const updated = [...(formData.contactCategories || [])];
+                                updated[index] = { ...updated[index], label: e.target.value };
+                                setFormData({ ...formData, contactCategories: updated });
+                              }}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Link / Value</label>
+                            <input
+                              type="text"
+                              value={category.value}
+                              onChange={(e) => {
+                                const updated = [...(formData.contactCategories || [])];
+                                updated[index] = { ...updated[index], value: e.target.value };
+                                setFormData({ ...formData, contactCategories: updated });
+                              }}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all font-mono text-[10px]"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = (formData.contactCategories || []).filter((item) => item.id !== category.id);
+                            setFormData({ ...formData, contactCategories: updated });
+                          }}
+                          className="mt-7 p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full transition-all"
+                          title="Remove Category"
+                        >
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           )}
+
+          {!systemTabs.some((tab) => tab.id === activeTab) && (() => {
+            const activeCustomPanel = customAdminPanels.find((panel) => panel.id === activeTab);
+            if (!activeCustomPanel) return null;
+
+            return (
+              <div className="space-y-8">
+                <div className="p-6 bg-white/5 border border-white/10 rounded-[2rem] space-y-6">
+                  <div>
+                    <h3 className="text-emerald-400 font-bold text-xs uppercase tracking-widest mb-2">Custom Command Center Tab</h3>
+                    <p className="text-gray-400 text-xs leading-relaxed">
+                      Configure this extra tab and use it as a flexible space for notes, checklist items, or future controls.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Tab Label</label>
+                    <input
+                      type="text"
+                      value={activeCustomPanel.label}
+                      onChange={(e) => {
+                        const newPanels = customAdminPanels.map((panel) =>
+                          panel.id === activeCustomPanel.id ? { ...panel, label: e.target.value } : panel
+                        );
+                        setFormData({ ...formData, adminPanels: newPanels });
+                      }}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest ml-1">Tab Notes</label>
+                    <textarea
+                      rows={8}
+                      value={activeCustomPanel.description || ''}
+                      onChange={(e) => {
+                        const newPanels = customAdminPanels.map((panel) =>
+                          panel.id === activeCustomPanel.id ? { ...panel, description: e.target.value } : panel
+                        );
+                        setFormData({ ...formData, adminPanels: newPanels });
+                      }}
+                      placeholder="Add content, reminders, process notes, or future admin controls for this tab..."
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-emerald-500 transition-all text-sm leading-relaxed"
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </form>
 
         {/* Footer */}

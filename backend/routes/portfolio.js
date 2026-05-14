@@ -1,14 +1,45 @@
 const express = require('express');
 const router = express.Router();
-const Portfolio = require('../models/Portfolio');
+const defaultPortfolio = require('../data/defaultPortfolio');
+const { getCollection } = require('../db');
+
+const PORTFOLIO_ID = 'main';
+
+const removeDatabaseFields = (document) => {
+    if (!document) return null;
+
+    const { _id, createdAt, updatedAt, ...portfolio } = document;
+    return {
+        ...defaultPortfolio,
+        ...portfolio,
+    };
+};
+
+const getPortfolioCollection = () => getCollection('portfolio');
+
+const getOrCreatePortfolio = async () => {
+    const collection = await getPortfolioCollection();
+    const existingPortfolio = await collection.findOne({ _id: PORTFOLIO_ID });
+
+    if (existingPortfolio) {
+        return removeDatabaseFields(existingPortfolio);
+    }
+
+    const now = new Date().toISOString();
+    await collection.insertOne({
+        _id: PORTFOLIO_ID,
+        ...defaultPortfolio,
+        createdAt: now,
+        updatedAt: now,
+    });
+
+    return { ...defaultPortfolio };
+};
 
 // Get portfolio data
 router.get('/', async (req, res) => {
     try {
-        const portfolio = await Portfolio.findOne();
-        if (!portfolio) {
-            return res.status(404).json({ message: 'Portfolio data not found' });
-        }
+        const portfolio = await getOrCreatePortfolio();
         res.json(portfolio);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -18,22 +49,30 @@ router.get('/', async (req, res) => {
 // Update portfolio data
 router.put('/', async (req, res) => {
     try {
-        // We assume a single portfolio document exists, or we create it if it doesn't
-        let portfolio = await Portfolio.findOne();
+        const collection = await getPortfolioCollection();
+        const currentPortfolio = await getOrCreatePortfolio();
+        const { _id, createdAt, updatedAt, ...incomingPortfolio } = req.body || {};
+        const portfolio = {
+            ...currentPortfolio,
+            ...incomingPortfolio,
+        };
+        const now = new Date().toISOString();
 
-        if (portfolio) {
-            // Update existing
-            portfolio = await Portfolio.findOneAndUpdate({}, req.body, { new: true, runValidators: true });
-        } else {
-            // Create new
-            portfolio = new Portfolio(req.body);
-            await portfolio.save();
-        }
+        await collection.updateOne(
+            { _id: PORTFOLIO_ID },
+            {
+                $set: {
+                    ...portfolio,
+                    updatedAt: now,
+                },
+                $setOnInsert: {
+                    createdAt: now,
+                },
+            },
+            { upsert: true }
+        );
 
         res.json(portfolio);
-
-        // Emit the real-time update to all connected clients
-        req.io.emit('portfolioUpdated', portfolio);
     } catch (error) {
         res.status(400).json({ message: error.message });
     }

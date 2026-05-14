@@ -15,9 +15,9 @@ interface HeroProps {
 
 const Hero: React.FC<HeroProps> = ({ isAdmin, onEdit, data }) => {
   const headlineLines = [
-    { text: "Designing", gradient: false },
-    { text: "Connections through", gradient: true },
-    { text: "Interfaces", gradient: false }
+    { text: "Turning Data", gradient: false },
+    { text: "Into Decisions", gradient: true },
+    { text: "With Clarity", gradient: false }
   ];
 
   const scrollToSection = (id: string) => {
@@ -61,7 +61,7 @@ const Hero: React.FC<HeroProps> = ({ isAdmin, onEdit, data }) => {
         <div className="max-w-xl space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200">
           <p className="text-sm md:text-lg text-gray-400 leading-relaxed font-light tracking-tight px-4 md:px-0 opacity-80">
             I am <span className="text-white font-medium">{data.name}</span>. {data.title}.
-            I architect <span className="text-white font-medium italic underline decoration-blue-500/40 underline-offset-[8px] decoration-1">digital projects</span> that bridge the gap between concept and connection.
+            I translate <span className="text-white font-medium italic underline decoration-blue-500/40 underline-offset-[8px] decoration-1">raw data</span> into dashboards, reporting systems, and practical business decisions.
           </p>
 
           {/* Action Buttons - Increased Height via padding-y (py-7) */}
@@ -70,14 +70,14 @@ const Hero: React.FC<HeroProps> = ({ isAdmin, onEdit, data }) => {
               onClick={() => scrollToSection('projects')}
               className="w-full sm:w-auto px-12 py-7 bg-white text-black text-[10px] font-black uppercase tracking-[0.4em] rounded-full hover:bg-blue-600 hover:text-white transition-all duration-300 shadow-xl active:scale-95"
             >
-              Explore Work
+              View Analysis
             </button>
 
             <button
               onClick={() => scrollToSection('contact')}
               className="w-full sm:w-auto px-12 py-7 glass text-gray-400 text-[10px] font-black uppercase tracking-[0.4em] rounded-full hover:text-white transition-all border border-white/10 hover:border-white/20 active:scale-95"
             >
-              Broadcast
+              Contact
             </button>
           </div>
         </div>
@@ -86,7 +86,7 @@ const Hero: React.FC<HeroProps> = ({ isAdmin, onEdit, data }) => {
       {/* Aesthetic Scroll Indicator */}
       <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-row items-center gap-4 opacity-20 hidden md:flex group cursor-pointer" onClick={() => scrollToSection('about')}>
         <div className="h-[1px] w-12 bg-gradient-to-r from-blue-500 via-white/50 to-transparent group-hover:w-16 transition-all duration-500"></div>
-        <span className="text-[7px] font-black uppercase tracking-[0.5em] text-blue-400">Scroll Archive</span>
+        <span className="text-[7px] font-black uppercase tracking-[0.5em] text-blue-400">Scroll Profile</span>
       </div>
     </section>
   );

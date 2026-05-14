@@ -1,6 +1,5 @@
 
 import React, { useState, useEffect } from 'react';
-import { io } from 'socket.io-client';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import ChatWidget from './components/ChatWidget';
@@ -8,12 +7,163 @@ import LoginModal from './components/LoginModal';
 import EditProjectModal from './components/EditProjectModal';
 import EditProfileModal from './components/EditProfileModal';
 import ProjectPreviewModal from './components/ProjectPreviewModal';
+import InboxModal from './components/InboxModal';
 import { PORTFOLIO_DATA } from './constants';
-import { Project, PortfolioData } from './types';
+import { ContactSubmission, Project, PortfolioData } from './types';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+const LOCAL_PORTFOLIO_KEY = 'pp_data_analyst_portfolio_v1';
+const LOCAL_MESSAGES_KEY = 'pp_contact_messages_v1';
+const LOCAL_BIN_KEY = 'pp_binned_messages_v1';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-const socket = io(BACKEND_URL);
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+
+const apiRequest = async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+  const headers = new Headers(options.headers);
+
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}`;
+
+    try {
+      const errorBody = await response.json();
+      message = errorBody?.message || message;
+    } catch {
+      // Keep the status-based message when the server returns non-JSON errors.
+    }
+
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<T>;
+};
+
+const createLocalId = () => {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+
+  return `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const readLocalPortfolioData = (): PortfolioData => {
+  try {
+    const saved = localStorage.getItem(LOCAL_PORTFOLIO_KEY);
+    return saved ? JSON.parse(saved) : PORTFOLIO_DATA;
+  } catch {
+    return PORTFOLIO_DATA;
+  }
+};
+
+const readLocalBinnedMessages = (): ContactSubmission[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_BIN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeLocalBinnedMessages = (messages: ContactSubmission[]) => {
+  localStorage.setItem(LOCAL_BIN_KEY, JSON.stringify(messages));
+};
+
+const normalizeMessages = (messages: Partial<ContactSubmission>[]): ContactSubmission[] =>
+  messages
+    .filter((item) => item && item.name && item.email && item.message)
+    .map((item) => ({
+      _id: item._id || createLocalId(),
+      name: item.name || '',
+      email: item.email || '',
+      message: item.message || '',
+      createdAt: item.createdAt || new Date().toISOString(),
+      isBinned: Boolean(item.isBinned),
+      binnedAt: item.binnedAt || null,
+    }));
+
+const readLocalMessages = (): ContactSubmission[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_MESSAGES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const currentMessages = Array.isArray(parsed) ? normalizeMessages(parsed) : [];
+    const legacyBinned = readLocalBinnedMessages().map((message) => ({
+      ...message,
+      isBinned: true,
+      binnedAt: message.binnedAt || message.createdAt,
+    }));
+
+    return mergeMessages(currentMessages, legacyBinned);
+  } catch {
+    return readLocalBinnedMessages();
+  }
+};
+
+const writeLocalMessages = (messages: ContactSubmission[]) => {
+  const normalizedMessages = normalizeMessages(messages);
+  localStorage.setItem(LOCAL_MESSAGES_KEY, JSON.stringify(normalizedMessages));
+  writeLocalBinnedMessages(normalizedMessages.filter((item) => item.isBinned));
+};
+
+const mergeMessages = (...messageGroups: ContactSubmission[][]) => {
+  const merged = new Map<string, ContactSubmission>();
+
+  messageGroups.flat().forEach((item) => {
+    if (item?._id) {
+      merged.set(item._id, item);
+    }
+  });
+
+  return Array.from(merged.values());
+};
+
+const splitMessageBuckets = (messages: ContactSubmission[]) => {
+  const byCreatedAt = (a: ContactSubmission, b: ContactSubmission) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+
+  const byBinnedAt = (a: ContactSubmission, b: ContactSubmission) => {
+    const aTime = new Date(a.binnedAt || a.createdAt).getTime();
+    const bTime = new Date(b.binnedAt || b.createdAt).getTime();
+    return bTime - aTime;
+  };
+
+  return {
+    inbox: messages.filter((item) => !item.isBinned).sort(byCreatedAt),
+    bin: messages.filter((item) => item.isBinned).sort(byBinnedAt),
+  };
+};
+
+const parseFilterTags = (filterTag: string) =>
+  filterTag
+    .split(',')
+    .map((tag) => tag.trim().toUpperCase())
+    .filter((tag) => tag !== '');
+
+const normalizeProjectCategory = (category: { name: string; filterTag: string }) => {
+  const tags = parseFilterTags(category.filterTag || category.name);
+
+  return {
+    ...category,
+    filterTag: tags.join(', ') || category.name
+  };
+};
+
+const getDefaultProjectTag = (categoryName: string, filterTag: string) => {
+  const tags = parseFilterTags(filterTag);
+  const firstIncludedTag = tags.find((tag) => !tag.startsWith('!'));
+  if (firstIncludedTag) return firstIncludedTag;
+
+  return categoryName || true;
+};
 
 const ProjectCard: React.FC<{
   project: Project;
@@ -49,7 +199,7 @@ const ProjectCard: React.FC<{
             onClick={(e) => { e.stopPropagation(); onEdit(project); }}
             className="bg-blue-600 text-white px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-wider shadow-2xl border border-white/20"
           >
-            Curate
+            Edit
           </button>
         </div>
       )}
@@ -97,7 +247,7 @@ const ProjectCard: React.FC<{
             onClick={() => onPreview(project)}
             className="text-[9px] font-black uppercase tracking-[0.4em] flex items-center gap-4 text-gray-500 hover:text-white transition-all group/btn"
           >
-            <span>Explore</span>
+            <span>View</span>
             <div className="h-[1px] w-8 bg-white/10 group-hover/btn:w-14 group-hover/btn:bg-blue-500 transition-all duration-500"></div>
           </button>
 
@@ -124,43 +274,175 @@ const App: React.FC = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [showInbox, setShowInbox] = useState(false);
+  const [inboxView, setInboxView] = useState<'inbox' | 'bin'>('inbox');
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [previewProject, setPreviewProject] = useState<Project | null>(null);
   const [isAddingProject, setIsAddingProject] = useState<boolean | string>(false);
   const [data, setData] = useState<PortfolioData>(PORTFOLIO_DATA);
+  const [inboxMessages, setInboxMessages] = useState<ContactSubmission[]>([]);
+  const [binnedMessages, setBinnedMessages] = useState<ContactSubmission[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxError, setInboxError] = useState('');
+  const [actingMessageId, setActingMessageId] = useState<string | null>(null);
+  const contactLinks = data.contactCategories !== undefined
+    ? data.contactCategories
+    : [
+        { id: 'github', label: 'GitHub', value: data.socials.github },
+        { id: 'linkedin', label: 'LinkedIn', value: data.socials.linkedin },
+        { id: 'behance', label: 'Behance', value: data.socials.behance },
+        { id: 'dribbble', label: 'Dribbble', value: data.socials.dribbble }
+      ].filter((item) => item.value && item.value !== '#');
+
+  const refreshMessageBuckets = (messages = readLocalMessages()) => {
+    const buckets = splitMessageBuckets(messages);
+    setInboxMessages(buckets.inbox);
+    setBinnedMessages(buckets.bin);
+    writeLocalMessages(messages);
+  };
 
   useEffect(() => {
-    const fetchPortfolio = async () => {
-      try {
-        const response = await fetch(`${BACKEND_URL}/api/portfolio`);
-        if (response.ok) {
-          const fetchedData = await response.json();
-          setData(fetchedData);
-        }
-      } catch (error) {
-        console.error("Failed to fetch portfolio data", error);
-        // Fallback to local storage or default data if backend is unreachable
-        const saved = localStorage.getItem('pp_portfolio_v5');
-        if (saved) setData(JSON.parse(saved));
-      }
-    };
+    const localData = readLocalPortfolioData();
+    setData(localData);
 
-    fetchPortfolio();
+    apiRequest<PortfolioData>('/api/portfolio')
+      .then((remoteData) => {
+        setData(remoteData);
+        localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(remoteData));
+      })
+      .catch((error) => {
+        console.warn('Portfolio API unavailable, using local data:', error);
+      });
 
     const adminSession = localStorage.getItem('pp_admin');
     if (adminSession === 'true') setIsAdmin(true);
-
-    // Socket listener for real-time updates
-    socket.on('portfolioUpdated', (updatedPortfolio: PortfolioData) => {
-      console.log('Received real-time update from server:', updatedPortfolio);
-      setData(updatedPortfolio);
-    });
-
-    // Cleanup socket on unmount
-    return () => {
-      socket.off('portfolioUpdated');
-    };
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setShowInbox(false);
+      setInboxView('inbox');
+      setInboxError('');
+      return;
+    }
+
+    loadInboxMessages(false);
+  }, [isAdmin]);
+
+  const loadInboxMessages = async (showError = true) => {
+    setInboxLoading(true);
+    if (showError) {
+      setInboxError('');
+    }
+
+    try {
+      const [remoteInbox, remoteBin] = await Promise.all([
+        apiRequest<ContactSubmission[]>('/api/contact'),
+        apiRequest<ContactSubmission[]>('/api/contact/bin')
+      ]);
+      refreshMessageBuckets(mergeMessages(normalizeMessages(remoteInbox), normalizeMessages(remoteBin)));
+      setInboxError('');
+    } catch (error) {
+      console.warn('Contact API unavailable, using local inbox:', error);
+      refreshMessageBuckets();
+      if (showError) {
+        setInboxError('MongoDB inbox is unavailable; showing saved local messages.');
+      }
+    } finally {
+      setInboxLoading(false);
+    }
+  };
+
+  const handleMoveToBin = async (messageId: string) => {
+    const confirmed = window.confirm('Move this message to bin?');
+    if (!confirmed) return;
+
+    const messageToMove = inboxMessages.find((item) => item._id === messageId);
+    if (!messageToMove) return;
+    const optimisticBinnedMessage: ContactSubmission = {
+      ...messageToMove,
+      isBinned: true,
+      binnedAt: new Date().toISOString(),
+    };
+
+    setActingMessageId(messageId);
+    setInboxError('');
+    try {
+      const currentMessages = readLocalMessages();
+      const updatedMessages = currentMessages.some((item) => item._id === messageId)
+        ? currentMessages.map((item) => item._id === messageId ? optimisticBinnedMessage : item)
+        : [optimisticBinnedMessage, ...currentMessages];
+
+      refreshMessageBuckets(updatedMessages);
+      setInboxView('bin');
+
+      const response = await apiRequest<{ item: ContactSubmission }>(`/api/contact/${messageId}/bin`, {
+        method: 'PATCH',
+      });
+      const syncedMessages = readLocalMessages().map((item) =>
+        item._id === messageId ? response.item : item
+      );
+      refreshMessageBuckets(syncedMessages);
+    } catch (error) {
+      console.error('Inbox move-to-bin error:', error);
+      setInboxError('Moved locally, but MongoDB did not update.');
+    } finally {
+      setActingMessageId(null);
+    }
+  };
+
+  const handleRestoreInboxMessage = async (messageId: string) => {
+    const messageToRestore = binnedMessages.find((item) => item._id === messageId);
+    if (!messageToRestore) return;
+
+    setActingMessageId(messageId);
+    setInboxError('');
+
+    try {
+      const restoredMessage: ContactSubmission = {
+        ...messageToRestore,
+        isBinned: false,
+        binnedAt: null,
+      };
+      const updatedMessages = readLocalMessages().map((item) =>
+        item._id === messageId ? restoredMessage : item
+      );
+      refreshMessageBuckets(updatedMessages);
+
+      const response = await apiRequest<{ item: ContactSubmission }>(`/api/contact/${messageId}/restore`, {
+        method: 'PATCH',
+      });
+      const syncedMessages = readLocalMessages().map((item) =>
+        item._id === messageId ? response.item : item
+      );
+      refreshMessageBuckets(syncedMessages);
+    } catch (error) {
+      console.error('Inbox restore error:', error);
+      setInboxError('Restored locally, but MongoDB did not update.');
+    } finally {
+      setActingMessageId(null);
+    }
+  };
+
+  const handleDeleteForever = async (messageId: string) => {
+    const confirmed = window.confirm('Delete only this message permanently?');
+    if (!confirmed) return;
+
+    setActingMessageId(messageId);
+    setInboxError('');
+
+    try {
+      refreshMessageBuckets(readLocalMessages().filter((item) => item._id !== messageId));
+      await apiRequest<{ message: string }>(`/api/contact/${messageId}`, {
+        method: 'DELETE',
+      });
+    } catch (error) {
+      console.error('Inbox permanent delete error:', error);
+      setInboxError('Deleted locally, but MongoDB did not update.');
+    } finally {
+      setActingMessageId(null);
+    }
+  };
 
   const handleLogin = (password: string) => {
     const storedPassword = localStorage.getItem('pp_admin_key') || 'admin123';
@@ -178,27 +460,21 @@ const App: React.FC = () => {
     localStorage.removeItem('pp_admin');
   };
 
-  const persistData = async (newData: PortfolioData) => {
+  const persistData = (newData: PortfolioData) => {
     setData(newData);
-    localStorage.setItem('pp_portfolio_v5', JSON.stringify(newData)); // Keep local backup
+    localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(newData));
 
-    try {
-      const response = await fetch(`${BACKEND_URL}/api/portfolio`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(newData),
+    apiRequest<PortfolioData>('/api/portfolio', {
+      method: 'PUT',
+      body: JSON.stringify(newData),
+    })
+      .then((remoteData) => {
+        setData(remoteData);
+        localStorage.setItem(LOCAL_PORTFOLIO_KEY, JSON.stringify(remoteData));
+      })
+      .catch((error) => {
+        console.warn('Portfolio API save failed; changes remain local:', error);
       });
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({ message: 'Cannot parse error' }));
-        console.error("Backend Error Data:", errData);
-        alert(`Failed to save to backend: ${errData.message || response.statusText}`);
-      }
-    } catch (error) {
-      console.error("Failed to save data to backend", error);
-      alert("Network error: Failed to save to backend.");
-    }
   };
 
   const handleSaveProject = (updatedProject: Project) => {
@@ -225,8 +501,8 @@ const App: React.FC = () => {
         <div className="h-[1px] flex-1 bg-gradient-to-r from-white/10 to-transparent"></div>
         {isAdmin && (
           <button onClick={() => {
-            const firstTag = filterTag.split(',')[0].replace('!', '').trim();
-            setIsAddingProject(firstTag || true);
+            const defaultTag = getDefaultProjectTag(title, filterTag);
+            setIsAddingProject(defaultTag);
           }} className="px-6 py-2.5 glass text-gray-400 hover:text-white text-[9px] font-black uppercase tracking-widest rounded-full border border-blue-500/20 shadow-xl transition-all">+ New Entry</button>
         )}
       </div>
@@ -240,7 +516,8 @@ const App: React.FC = () => {
 
   const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const formData = new FormData(form);
     const name = formData.get('name') as string;
     const email = formData.get('email') as string;
     const message = formData.get('message') as string;
@@ -251,23 +528,40 @@ const App: React.FC = () => {
     }
 
     try {
-      const response = await fetch(`${BACKEND_URL}/api/contact`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name, email, message }),
-      });
+      let savedInMongo = true;
+      let newMessage: ContactSubmission;
 
-      if (response.ok) {
-        alert("Message sent successfully!");
-        (e.target as HTMLFormElement).reset();
-      } else {
-        alert("Failed to send message. Please try again later.");
+      try {
+        newMessage = await apiRequest<ContactSubmission>('/api/contact', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, message }),
+        });
+      } catch (apiError) {
+        console.warn('Contact API save failed; storing locally:', apiError);
+        savedInMongo = false;
+        newMessage = {
+          _id: createLocalId(),
+          name,
+          email,
+          message,
+          createdAt: new Date().toISOString(),
+          isBinned: false,
+          binnedAt: null,
+        };
       }
+
+      const updatedMessages = [newMessage, ...readLocalMessages()];
+      writeLocalMessages(updatedMessages);
+
+      if (isAdmin) {
+        refreshMessageBuckets(updatedMessages);
+      }
+
+      alert(savedInMongo ? "Message saved successfully!" : "Message saved locally. MongoDB is unavailable right now.");
+      form.reset();
     } catch (error) {
-      console.error("Contact error:", error);
-      alert("Failed to connect to the server.");
+      console.error("Contact storage error:", error);
+      alert("Failed to save message on this device.");
     }
   };
 
@@ -278,6 +572,8 @@ const App: React.FC = () => {
         onLogout={handleLogout}
         onLoginClick={() => setShowLogin(true)}
         onEditProfile={() => setShowProfileEdit(true)}
+        onInboxOpen={() => setShowInbox(true)}
+        inboxCount={inboxMessages.length}
         resumeUrl={data.resumeUrl}
       />
 
@@ -297,36 +593,36 @@ const App: React.FC = () => {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent"></div>
               <div className="absolute bottom-10 left-10">
-                <p className="label-luxury text-blue-500 mb-2 text-[8px] tracking-[0.5em]">Mastermind</p>
+                <p className="label-luxury text-blue-500 mb-2 text-[8px] tracking-[0.5em]">Analyst</p>
                 <p className="text-3xl font-bold text-white tracking-tighter font-heading leading-none">{data.name}</p>
                 <div className="h-[2px] w-8 bg-blue-500 mt-4 opacity-80"></div>
               </div>
             </div>
 
-            {/* Box 2: Identity Synopsis - Top Right Wide Box */}
+            {/* Box 2: Profile Summary - Top Right Wide Box */}
             <div className="lg:col-span-8 lg:row-span-1 glass rounded-[3rem] p-10 md:p-16 flex flex-col justify-center relative overflow-hidden bento-card border-white/10 group">
-              <div className="absolute -top-10 -right-10 text-[12rem] font-black text-white/[0.01] pointer-events-none select-none font-heading group-hover:text-blue-500/[0.03] transition-all duration-1000 uppercase">Soul</div>
+              <div className="absolute -top-10 -right-10 text-[12rem] font-black text-white/[0.01] pointer-events-none select-none font-heading group-hover:text-blue-500/[0.03] transition-all duration-1000 uppercase">Data</div>
               <div className="relative z-10">
-                <span className="text-[12px] font-black uppercase tracking-[0.6em] text-blue-500 mb-8 block">Identity Synopsis</span>
+                <span className="text-[12px] font-black uppercase tracking-[0.6em] text-blue-500 mb-8 block">Analyst Summary</span>
                 <p className="text-gray-300 text-lg md:text-2xl leading-relaxed font-light max-w-4xl tracking-tight opacity-90">
                   {data.about}
                 </p>
               </div>
             </div>
 
-            {/* Box 3: Elite Years - Bottom Row Left */}
+            {/* Box 3: Analytics Years - Bottom Row Left */}
             <div className="lg:col-span-4 lg:row-span-1 glass rounded-[3rem] p-10 md:p-14 flex items-center bento-card border-white/10 hover:border-blue-500/30 transition-all group">
               <div className="flex flex-col">
                 <div className="text-6xl md:text-7xl font-heading font-bold text-blue-500 leading-none tracking-tighter group-hover:scale-110 transition-transform duration-500 origin-left">{data.yearsExperience}</div>
-                <div className="label-luxury opacity-40 text-[9px] mt-4 tracking-[0.5em]">{data.yearsExperienceLabel || 'Elite Years'}</div>
+                <div className="label-luxury opacity-40 text-[9px] mt-4 tracking-[0.5em]">{data.yearsExperienceLabel || 'Analytics Years'}</div>
               </div>
             </div>
 
-            {/* Box 4: Archive Count - Bottom Row Right */}
+            {/* Box 4: Case Study Count - Bottom Row Right */}
             <div className="lg:col-span-4 lg:row-span-1 glass rounded-[3rem] p-10 md:p-14 flex items-center bento-card border-white/10 hover:border-white/20 transition-all group">
               <div className="flex flex-col">
                 <div className="text-6xl md:text-7xl font-heading font-bold text-white leading-none tracking-tighter group-hover:scale-110 transition-transform duration-500 origin-left">{data.projects.length}</div>
-                <div className="label-luxury text-emerald-500/60 mt-4 text-[9px] tracking-[0.5em]">Archive Count</div>
+                <div className="label-luxury text-emerald-500/60 mt-4 text-[9px] tracking-[0.5em]">Case Study Count</div>
               </div>
             </div>
 
@@ -337,34 +633,24 @@ const App: React.FC = () => {
         <section id="projects" className="py-24 scroll-mt-32">
           <div className="mb-20 flex flex-col lg:flex-row lg:items-end justify-between gap-12">
             <div className="max-w-2xl">
-              <p className="label-luxury text-blue-500 mb-6 tracking-[1em] text-[10px]">Selected Projects</p>
-              <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tighter text-white leading-[0.9] mb-6">Archive<span className="text-blue-500">.</span></h2>
+              <p className="label-luxury text-blue-500 mb-6 tracking-[1em] text-[10px]">Selected Analysis</p>
+              <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tighter text-white leading-[0.9] mb-6">Case Studies<span className="text-blue-500">.</span></h2>
               <div className="w-20 h-[2px] bg-blue-500/30"></div>
             </div>
           </div>
 
           {(() => {
-            const customCategories = (data.projectCategories || []).filter(
-              c => c.name !== "Ui/UX projects" && c.name !== "Graphic design projects"
-            );
-
-            const customTagsList = customCategories.flatMap(c => {
-              const effectiveTag = (c.filterTag && c.filterTag.trim()) || c.name;
-              return effectiveTag.split(',').map(t => t.trim().toUpperCase()).filter(t => t && !t.startsWith('!'));
-            });
-
-            const graphicExcludes = ['!UI', '!UX', '!VIDEO', ...customTagsList.map(t => `!${t}`)].join(', ');
-
-            const baseCategories = [
-              { name: "Ui/UX projects", filterTag: "UI, UX" },
-              { name: "Graphic design projects", filterTag: graphicExcludes }
+            const fallbackCategories = [
+              { name: "Dashboard Projects", filterTag: "Dashboard" },
+              { name: "Analytics Projects", filterTag: "Analytics" },
+              { name: "Automation Projects", filterTag: "Automation" }
             ];
+            const configuredCategories = (data.projectCategories !== undefined ? data.projectCategories : fallbackCategories)
+              .map(normalizeProjectCategory);
 
-            const allCategories = [...baseCategories, ...customCategories];
-
-            return allCategories.map((cat, idx) => {
+            return configuredCategories.map((cat, idx) => {
               const effectiveFilterTag = (cat.filterTag && cat.filterTag.trim()) || cat.name;
-              const filterTags = effectiveFilterTag.split(',').map(t => t.trim().toUpperCase()).filter(t => t !== '');
+              const filterTags = parseFilterTags(effectiveFilterTag);
               const includedTags = filterTags.filter(t => !t.startsWith('!'));
               const excludedTags = filterTags.filter(t => t.startsWith('!')).map(t => t.substring(1));
 
@@ -401,8 +687,8 @@ const App: React.FC = () => {
         <section id="experience" className="py-24 scroll-mt-32">
           <div className="max-w-5xl mx-auto">
             <div className="mb-20 text-center">
-              <p className="label-luxury text-blue-500 mb-6 text-[12px] tracking-[0.8em]">Historical Progression</p>
-              <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tight text-white mb-4">Journey</h2>
+              <p className="label-luxury text-blue-500 mb-6 text-[12px] tracking-[0.8em]">Professional Timeline</p>
+              <h2 className="text-5xl md:text-7xl font-heading font-bold tracking-tight text-white mb-4">Experience</h2>
             </div>
             <div className="space-y-10">
               {data.experience.map((exp, idx) => (
@@ -459,10 +745,10 @@ const App: React.FC = () => {
               <div className="absolute -top-40 -right-40 w-80 h-80 bg-blue-600/10 rounded-full blur-[100px] pointer-events-none animate-pulse"></div>
 
               <div className="text-center mb-16 relative z-10">
-                <p className="label-luxury text-blue-500 mb-6 text-[11px] tracking-[1em]">Connection Module</p>
+                <p className="label-luxury text-blue-500 mb-6 text-[11px] tracking-[1em]">Contact</p>
                 <h2 className="text-5xl md:text-8xl font-heading font-bold tracking-tight text-white mb-4 leading-[0.85]">
-                  Initiate<br />
-                  <span className="text-gradient">Dialogue.</span>
+                  Start<br />
+                  <span className="text-gradient">Analysis.</span>
                 </h2>
               </div>
 
@@ -470,20 +756,20 @@ const App: React.FC = () => {
                 <form onSubmit={handleContactSubmit} className="space-y-6">
                   <div className="grid md:grid-cols-2 gap-6">
                     <div className="group space-y-3">
-                      <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Identity Name</label>
+                      <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Name</label>
                       <input name="name" type="text" className="w-full bg-white/[0.02] border border-white/10 rounded-2xl px-6 py-5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500/50 transition-all placeholder:text-gray-700" placeholder="Your Name" required />
                     </div>
                     <div className="group space-y-3">
-                      <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Connection Node</label>
+                      <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Email</label>
                       <input name="email" type="email" className="w-full bg-white/[0.02] border border-white/10 rounded-2xl px-6 py-5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500/50 transition-all placeholder:text-gray-700" placeholder="Email Address" required />
                     </div>
                   </div>
                   <div className="group space-y-3">
-                    <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Message Packet</label>
-                    <textarea name="message" rows={5} className="w-full bg-white/[0.02] border border-white/10 rounded-2xl px-6 py-5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500/50 transition-all resize-none placeholder:text-gray-700" placeholder="How can we collaborate?" required></textarea>
+                    <label className="label-luxury ml-1 opacity-20 text-[8px] tracking-[0.4em]">Message</label>
+                    <textarea name="message" rows={5} className="w-full bg-white/[0.02] border border-white/10 rounded-2xl px-6 py-5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500/50 transition-all resize-none placeholder:text-gray-700" placeholder="What data problem can I help with?" required></textarea>
                   </div>
                   <button type="submit" className="w-full py-7 bg-white text-black font-black text-[11px] uppercase tracking-[0.8em] rounded-2xl hover:bg-blue-600 hover:text-white transition-all shadow-2xl active:scale-95 duration-500">
-                    Broadcast Message
+                    Send Message
                   </button>
                 </form>
 
@@ -499,28 +785,37 @@ const App: React.FC = () => {
 
       <footer className="py-24 border-t border-white/[0.02] px-10">
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row justify-between items-center gap-12">
-          <p className="label-luxury opacity-30 text-[9px] tracking-[0.6em]">{data.name.toUpperCase()} — SYSTEM ARCHIVE 2025</p>
+          <p className="label-luxury opacity-30 text-[9px] tracking-[0.6em]">{data.name.toUpperCase()} - ANALYTICS PORTFOLIO 2026</p>
           <div className="flex gap-10">
-            {data.socials.github && data.socials.github !== '#' && (
-              <a href={data.socials.github} className="label-luxury text-[8px] hover:text-blue-500 transition-colors tracking-[0.5em]">GitHub</a>
-            )}
-            {data.socials.linkedin && data.socials.linkedin !== '#' && (
-              <a href={data.socials.linkedin} className="label-luxury text-[8px] hover:text-blue-500 transition-colors tracking-[0.5em]">LinkedIn</a>
-            )}
-            {data.socials.dribbble && data.socials.dribbble !== '#' && (
-              <a href={data.socials.dribbble} className="label-luxury text-[8px] hover:text-blue-500 transition-colors tracking-[0.5em]">Dribbble</a>
-            )}
-            {data.socials.behance && data.socials.behance !== '#' && (
-              <a href={data.socials.behance} className="label-luxury text-[8px] hover:text-blue-500 transition-colors tracking-[0.5em]">Behance</a>
-            )}
+            {contactLinks.map((link) => (
+              <a key={link.id} href={link.value} className="label-luxury text-[8px] hover:text-blue-500 transition-colors tracking-[0.5em]">
+                {link.label}
+              </a>
+            ))}
           </div>
-          <p className="label-luxury opacity-10 text-[8px] tracking-[0.4em]">© PATNALA STUDIO</p>
+          <p className="label-luxury opacity-10 text-[8px] tracking-[0.4em]">PATNALA ANALYTICS</p>
         </div>
       </footer>
 
       <ChatWidget data={data} />
 
-      {showLogin && <LoginModal onClose={() => setShowLogin(false)} onLogin={handleLogin} recoveryEmail="patnalaprabhakar827@gmail.com" />}
+      {showLogin && <LoginModal onClose={() => setShowLogin(false)} onLogin={handleLogin} recoveryEmail={data.recoveryEmail || data.email} officialEmail={data.email} />}
+      {showInbox && isAdmin && (
+        <InboxModal
+          messages={inboxMessages}
+          binnedMessages={binnedMessages}
+          loading={inboxLoading}
+          error={inboxError}
+          actingId={actingMessageId}
+          activeView={inboxView}
+          onClose={() => setShowInbox(false)}
+          onRefresh={() => loadInboxMessages(true)}
+          onMoveToBin={handleMoveToBin}
+          onRestore={handleRestoreInboxMessage}
+          onDeleteForever={handleDeleteForever}
+          onViewChange={setInboxView}
+        />
+      )}
       {editingProject && <EditProjectModal project={editingProject} onClose={() => setEditingProject(null)} onSave={handleSaveProject} />}
       {isAddingProject && <EditProjectModal project={typeof isAddingProject === 'string' ? { tags: [isAddingProject] } : {}} isNew onClose={() => setIsAddingProject(false)} onSave={handleSaveProject} />}
       {showProfileEdit && <EditProfileModal data={data} onClose={() => setShowProfileEdit(false)} onSave={persistData} onEditProject={setEditingProject} onAddNewProject={() => setIsAddingProject(true)} />}

@@ -6,10 +6,12 @@ interface NavbarProps {
   onLogout?: () => void;
   onLoginClick?: () => void;
   onEditProfile?: () => void;
+  onInboxOpen?: () => void;
+  inboxCount?: number;
   resumeUrl?: string;
 }
 
-const Navbar: React.FC<NavbarProps> = ({ isAdmin, onLogout, onLoginClick, onEditProfile, resumeUrl }) => {
+const Navbar: React.FC<NavbarProps> = ({ isAdmin, onLogout, onLoginClick, onEditProfile, onInboxOpen, inboxCount = 0, resumeUrl }) => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -40,11 +42,11 @@ const Navbar: React.FC<NavbarProps> = ({ isAdmin, onLogout, onLoginClick, onEdit
   };
 
   const navLinks = [
-    { name: 'Identity', href: 'about' },
+    { name: 'Profile', href: 'about' },
     { name: 'Projects', href: 'projects' },
-    { name: 'Journey', href: 'experience' },
+    { name: 'Experience', href: 'experience' },
     { name: 'Expertise', href: 'skills' },
-    { name: 'Broadcast', href: 'contact' },
+    { name: 'Contact', href: 'contact' },
   ];
 
   return (
@@ -96,6 +98,20 @@ const Navbar: React.FC<NavbarProps> = ({ isAdmin, onLogout, onLoginClick, onEdit
 
               {isAdmin && (
                 <button
+                  onClick={onInboxOpen}
+                  className="relative px-4 py-2 text-[10px] font-black uppercase tracking-[0.25em] text-emerald-400 hover:text-white hover:bg-emerald-500/10 border border-emerald-500/20 rounded-full transition-all"
+                >
+                  Inbox
+                  {inboxCount > 0 && (
+                    <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
+                      {inboxCount > 99 ? '99+' : inboxCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
                   onClick={onEditProfile}
                   className="p-2.5 bg-white/5 text-gray-400 hover:text-white rounded-full transition-all border border-white/5 hover:border-blue-500/50"
                 >
@@ -135,7 +151,7 @@ const Navbar: React.FC<NavbarProps> = ({ isAdmin, onLogout, onLoginClick, onEdit
             <div className="h-px w-24 bg-white/10 mx-auto"></div>
             <a href={ensureAbsoluteUrl(resumeUrl)} target="_blank" rel="noopener noreferrer" className="text-2xl font-heading font-bold text-blue-500 flex items-center justify-center gap-4 hover:text-white transition-colors">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-              RESOURCE ACCESS
+              RESUME ACCESS
             </a>
           </div>
         </div>

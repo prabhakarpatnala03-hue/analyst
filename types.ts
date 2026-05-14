@@ -32,6 +32,16 @@ export interface Message {
   text: string;
 }
 
+export interface ContactSubmission {
+  _id: string;
+  name: string;
+  email: string;
+  message: string;
+  createdAt: string;
+  isBinned?: boolean;
+  binnedAt?: string | null;
+}
+
 export interface SocialLinks {
   github: string;
   linkedin: string;
@@ -39,9 +49,21 @@ export interface SocialLinks {
   dribbble: string;
 }
 
+export interface ContactCategory {
+  id: string;
+  label: string;
+  value: string;
+}
+
 export interface ProjectCategory {
   name: string;
   filterTag: string;
+}
+
+export interface AdminPanel {
+  id: string;
+  label: string;
+  description?: string;
 }
 
 export interface PortfolioData {
@@ -49,6 +71,10 @@ export interface PortfolioData {
   title: string;
   about: string;
   aboutHeadline: string;
+  adminPanelTitle?: string;
+  adminPanelSubtitle?: string;
+  adminPanels?: AdminPanel[];
+  recoveryEmail?: string;
   profileImage: string;
   resumeUrl: string;
   yearsExperience: string;
@@ -59,6 +85,7 @@ export interface PortfolioData {
   experience: Experience[];
   projects: Project[];
   projectCategories?: ProjectCategory[];
+  contactCategories?: ContactCategory[];
   email: string;
   phone: string;
   socials: SocialLinks;

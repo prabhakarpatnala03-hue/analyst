@@ -27,7 +27,7 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
   const [videoUrl, setVideoUrl] = useState(formData.videoUrl || '');
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [assetStatus, setAssetStatus] = useState<'idle' | 'validating' | 'valid' | 'invalid'>('idle');
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [isSuggestionLoading, setIsSuggestionLoading] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(true);
 
@@ -59,8 +59,8 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
     }
   };
 
-  const handleAiSummarize = async () => {
-    alert("AI Services are currently disconnected.");
+  const handleSummaryDraft = async () => {
+    alert("Summary suggestions are currently disabled.");
   };
 
   const handleAddImageUrl = () => {
@@ -88,8 +88,8 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
     const finalProject = {
       ...formData,
       id: formData.id || `p${Date.now()}`,
-      title: formData.title || 'Untitled Archive',
-      description: formData.description || 'A curated entry in the dynamic project archive.',
+      title: formData.title || 'Untitled Case Study',
+      description: formData.description || 'A concise data analysis case study with business context and measurable impact.',
       tags: tagsString.split(',').map(tag => tag.trim()).filter(tag => tag !== ''),
       imageUrls: imageUrls.filter(url => url.trim() !== ''),
       videoUrl: videoUrl.trim() !== '' ? videoUrl.trim() : undefined,
@@ -114,9 +114,9 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
               </svg>
             </div>
             <div>
-              <h2 className="text-xl font-heading font-bold">{isNew ? 'Creative Director' : 'Curator'}</h2>
+              <h2 className="text-xl font-heading font-bold">{isNew ? 'New Case Study' : 'Case Study Editor'}</h2>
               <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
-                {isNew ? 'New Collection Asset' : 'Refining Work Archive'}
+                {isNew ? 'Add Analytics Work' : 'Refine Analysis Details'}
               </p>
             </div>
           </div>
@@ -130,7 +130,7 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
 
           <div className="space-y-4">
             <div className="flex justify-between items-end">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Live Asset Monitor</label>
+              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Preview Monitor</label>
               {assetStatus !== 'idle' && (
                 <span className={`text-[8px] font-bold uppercase px-3 py-1 rounded-full border transition-all duration-300 ${assetStatus === 'valid' ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5' :
                   assetStatus === 'invalid' ? 'text-red-400 border-red-400/20 bg-red-400/5' :
@@ -143,7 +143,12 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
             <div className="relative aspect-video rounded-3xl overflow-hidden bg-black/80 border border-white/10 flex items-center justify-center group/mon">
               {focusedIndex === -1 && videoUrl.trim() !== '' ? (
                 <>
-                  <video ref={videoRef} src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+                  {videoUrl.includes('drive.google.com') ? (
+                    <iframe src={videoUrl.replace('/view', '/preview')} className="w-full h-full object-cover border-0" allow="autoplay"></iframe>
+                  ) : (
+                    <video ref={videoRef} src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+                  )}
+                  {!videoUrl.includes('drive.google.com') && (
                   <button 
                     type="button"
                     onClick={togglePlay}
@@ -156,6 +161,7 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     )}
                   </button>
+                  )}
                 </>
               ) : currentPreviewUrl && currentPreviewUrl.trim() !== '' ? (
                 <>
@@ -183,25 +189,25 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
               ) : (
                 <div className="text-center opacity-20"><svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg></div>
               )}
-              <div className="absolute bottom-4 left-4 bg-black/60 px-3 py-1 rounded-lg border border-white/10 text-[8px] font-bold text-white uppercase tracking-widest backdrop-blur-md">{focusedIndex === -1 ? 'Video Buffer' : `Slot ${focusedIndex + 1} Buffer`}</div>
+              <div className="absolute bottom-4 left-4 bg-black/60 px-3 py-1 rounded-lg border border-white/10 text-[8px] font-bold text-white uppercase tracking-widest backdrop-blur-md">{focusedIndex === -1 ? 'Video Preview' : `Image ${focusedIndex + 1}`}</div>
             </div>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Work Title</label>
-              <input type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Project Name..." />
+              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Case Study Title</label>
+              <input type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Analysis name..." />
             </div>
             <div className="space-y-2">
               <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Expertise Tags</label>
-              <input type="text" value={tagsString} onChange={(e) => setTagsString(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="UI, UX, Motion..." />
+              <input type="text" value={tagsString} onChange={(e) => setTagsString(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="SQL, Power BI, Forecasting..." />
             </div>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Role</label>
-              <input type="text" value={formData.role || ''} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Designer..." />
+              <input type="text" value={formData.role || ''} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Data Analyst..." />
             </div>
             <div className="space-y-2">
               <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Timeline</label>
@@ -211,27 +217,27 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
 
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Narrative Summary</label>
+              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Insight Summary</label>
               <button
                 type="button"
-                onClick={handleAiSummarize}
-                disabled={isAiLoading || !formData.title}
-                className={`flex items-center gap-2 text-[8px] font-bold uppercase tracking-widest transition-all group ${isAiLoading ? 'text-blue-400' : 'text-emerald-400 hover:text-white'} disabled:opacity-30`}
+                onClick={handleSummaryDraft}
+                disabled={isSuggestionLoading || !formData.title}
+                className={`flex items-center gap-2 text-[8px] font-bold uppercase tracking-widest transition-all group ${isSuggestionLoading ? 'text-blue-400' : 'text-emerald-400 hover:text-white'} disabled:opacity-30`}
               >
-                {isAiLoading ? 'Synthesizing...' : 'AI Magic Summarize'}
-                <svg className={`h-3 w-3 ${isAiLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                {isSuggestionLoading ? 'Drafting...' : 'Draft Summary'}
+                <svg className={`h-3 w-3 ${isSuggestionLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </button>
             </div>
-            <textarea rows={3} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Brief overview of the creative problem solved..." />
+            <textarea rows={3} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Brief overview of the data question and business outcome..." />
           </div>
 
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Execution Details (Long Description)</label>
+              <label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Methodology (Long Description)</label>
             </div>
-            <textarea rows={5} value={formData.longDescription || ''} onChange={(e) => setFormData({ ...formData, longDescription: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="This project explores the synthesis of advanced digital interfaces with human-centric ergonomics..." />
+            <textarea rows={5} value={formData.longDescription || ''} onChange={(e) => setFormData({ ...formData, longDescription: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs transition-all" placeholder="Describe the data sources, cleaning steps, analysis approach, metrics, and recommendations..." />
           </div>
 
           <div className="space-y-4">
@@ -250,13 +256,13 @@ const EditProjectModal: React.FC<EditProjectModalProps> = ({ project, onClose, o
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="space-y-2"><label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">View Project URL (Demo)</label><input type="text" value={formData.links?.demo} onChange={(e) => setFormData({ ...formData, links: { ...formData.links!, demo: e.target.value } })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[9px] text-white" placeholder="https://..." /></div>
-            <div className="space-y-2"><label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Source / Case Study URL</label><input type="text" value={formData.links?.github} onChange={(e) => setFormData({ ...formData, links: { ...formData.links!, github: e.target.value } })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[9px] text-white" placeholder="GitHub/Behance..." /></div>
+            <div className="space-y-2"><label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Dashboard / Report URL</label><input type="text" value={formData.links?.demo} onChange={(e) => setFormData({ ...formData, links: { ...formData.links!, demo: e.target.value } })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[9px] text-white" placeholder="https://..." /></div>
+            <div className="space-y-2"><label className="text-[9px] font-bold uppercase tracking-widest text-gray-500 ml-1">Notebook / Repository URL</label><input type="text" value={formData.links?.github} onChange={(e) => setFormData({ ...formData, links: { ...formData.links!, github: e.target.value } })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[9px] text-white" placeholder="GitHub/Kaggle..." /></div>
           </div>
 
           <div className="pt-4 flex gap-4">
             <button type="button" onClick={onClose} className="flex-1 bg-white/5 border border-white/10 text-white font-bold py-4 rounded-xl text-[10px] uppercase tracking-widest transition-all">Discard</button>
-            <button type="submit" className="flex-[2] bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl text-[10px] uppercase tracking-widest transition-all shadow-xl shadow-blue-600/20">Commit to Archive</button>
+            <button type="submit" className="flex-[2] bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl text-[10px] uppercase tracking-widest transition-all shadow-xl shadow-blue-600/20">Save Case Study</button>
           </div>
         </form>
       </div>

@@ -5,10 +5,38 @@ interface ChatWidgetProps {
   data: PortfolioData;
 }
 
+const createLocalReply = (prompt: string, data: PortfolioData) => {
+  const question = prompt.toLowerCase();
+
+  if (question.includes('skill') || question.includes('expertise')) {
+    const skills = data.skills
+      .map((group) => `${group.category}: ${group.items.join(', ')}`)
+      .join(' | ');
+    return `${data.name}'s core expertise includes ${skills}.`;
+  }
+
+  if (question.includes('project') || question.includes('case') || question.includes('analysis') || question.includes('portfolio')) {
+    const projectNames = data.projects.slice(0, 4).map((project) => project.title).join(', ');
+    return `Selected analysis includes ${projectNames}. Open any case study card to view the details.`;
+  }
+
+  if (question.includes('resume') || question.includes('cv')) {
+    return data.resumeUrl && data.resumeUrl !== '#'
+      ? `The resume link is available in the top navigation: ${data.resumeUrl}`
+      : 'The resume link has not been added yet.';
+  }
+
+  if (question.includes('contact') || question.includes('email') || question.includes('hire')) {
+    return `You can contact ${data.name} at ${data.email}.`;
+  }
+
+  return `${data.name} is a ${data.title}. ${data.about}`;
+};
+
 const ChatWidget: React.FC<ChatWidgetProps> = ({ data }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'model', text: `Systems online. I'm ${data.name.split(' ')[0]}'s digital double. Ask me to summarize the work or check the resume link.` }
+    { role: 'model', text: `Data guide ready. Ask me to summarize ${data.name.split(' ')[0]}'s skills, case studies, or resume link.` }
   ]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -29,21 +57,10 @@ const ChatWidget: React.FC<ChatWidgetProps> = ({ data }) => {
     setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
     setIsLoading(true);
 
-    // Free AI response logic (example)
-    fetch('https://api.freeai.chatbot/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: userMsg })
-    })
-      .then(res => res.json())
-      .then(data => {
-        setMessages(prev => [...prev, { role: 'model', text: data.reply || 'AI response unavailable.' }]);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        setMessages(prev => [...prev, { role: 'model', text: 'AI response unavailable.' }]);
-        setIsLoading(false);
-      });
+    window.setTimeout(() => {
+      setMessages(prev => [...prev, { role: 'model', text: createLocalReply(userMsg, data) }]);
+      setIsLoading(false);
+    }, 250);
   };
 
   return (
@@ -53,11 +70,11 @@ const ChatWidget: React.FC<ChatWidgetProps> = ({ data }) => {
         <div className="absolute bottom-24 right-0 w-[380px] sm:w-[420px] max-h-[600px] glass rounded-[2.5rem] shadow-[0_50px_100px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden border border-white/20 transition-all duration-300">
           <div className="p-6 bg-white/[0.03] border-b border-white/10 flex justify-between items-center">
             <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center font-bold text-sm shadow-xl shadow-blue-500/30">AI</div>
+              <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center font-bold text-sm shadow-xl shadow-blue-500/30">DA</div>
               <div>
-                <h3 className="text-sm font-bold text-white tracking-wide">AI Chatbot</h3>
+                <h3 className="text-sm font-bold text-white tracking-wide">Data Guide</h3>
                 <p className="text-[10px] text-blue-400 font-bold uppercase tracking-widest flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Free AI Enabled
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Local Guide
                 </p>
               </div>
             </div>

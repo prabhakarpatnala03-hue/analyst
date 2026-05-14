@@ -69,7 +69,7 @@ const ProjectPreviewModal: React.FC<ProjectPreviewModalProps> = ({ project, onCl
           <div className="p-8 md:p-16 grid lg:grid-cols-12 gap-12">
             <div className="lg:col-span-8 space-y-8">
               <div>
-                <h3 className="text-[10px] font-bold text-blue-500 uppercase tracking-[0.4em] mb-4">The Narrative</h3>
+                <h3 className="text-[10px] font-bold text-blue-500 uppercase tracking-[0.4em] mb-4">Insight Summary</h3>
                 <p className="text-xl md:text-2xl text-white leading-relaxed font-light">
                   {project.description}
                 </p>
@@ -78,9 +78,9 @@ const ProjectPreviewModal: React.FC<ProjectPreviewModalProps> = ({ project, onCl
               <div className="h-px bg-white/5"></div>
 
               <div>
-                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.4em] mb-4">Execution Details</h3>
+                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.4em] mb-4">Methodology</h3>
                 <p className="text-gray-400 text-sm md:text-base leading-relaxed whitespace-pre-wrap">
-                  {project.longDescription ?? "This project explores the synthesis of advanced digital interfaces with human-centric ergonomics. By prioritizing cognitive ease and visual rhythm, we've created a narrative that transcends traditional product design."}
+                  {project.longDescription ?? "This case study documents the data sources, cleaning steps, analysis methods, and business recommendations behind the final insight."}
                 </p>
               </div>
 
@@ -99,7 +99,7 @@ const ProjectPreviewModal: React.FC<ProjectPreviewModalProps> = ({ project, onCl
             <div className="lg:col-span-4 space-y-10 lg:pl-12 lg:border-l border-white/5">
               <div>
                 <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.4em] mb-4">Role</h3>
-                <p className="text-white text-sm font-medium">{project.role ?? 'Principal Designer'}</p>
+                <p className="text-white text-sm font-medium">{project.role ?? 'Data Analyst'}</p>
               </div>
 
               <div>
@@ -125,7 +125,7 @@ const ProjectPreviewModal: React.FC<ProjectPreviewModalProps> = ({ project, onCl
                     rel="noopener noreferrer"
                     className="w-full py-4 bg-white/5 border border-white/10 text-white text-center font-bold text-[10px] uppercase tracking-widest rounded-2xl block hover:bg-white/10 transition-all"
                   >
-                    Process Repository
+                    Analysis Repository
                   </a>
                 )}
               </div>

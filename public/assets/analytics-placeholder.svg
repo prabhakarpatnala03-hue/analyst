@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" role="img" aria-label="Analytics placeholder">
+  <rect width="1200" height="750" fill="#05070b"/>
+  <rect x="120" y="120" width="960" height="510" rx="28" fill="#0f172a" stroke="#1d4ed8" stroke-width="3"/>
+  <path d="M210 525 L365 405 L510 455 L680 310 L835 365 L990 240" fill="none" stroke="#60a5fa" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="210" y="230" fill="#f8fafc" font-family="Arial, sans-serif" font-size="48" font-weight="700">Analytics Case Study</text>
+  <text x="210" y="285" fill="#93c5fd" font-family="Arial, sans-serif" font-size="24">Dashboard, model, or reporting workflow</text>
+</svg>
